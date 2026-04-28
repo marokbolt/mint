@@ -1,7 +1,6 @@
 const express = require('express');
 const twilio = require('twilio');
-const { GoogleAuth } = require('google-auth-library');
-const { google } = require('googleapis');
+const { createClient } = require('@supabase/supabase-js');
 require('dotenv').config();
 
 const app = express();
@@ -12,13 +11,10 @@ const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
 const client = twilio(accountSid, authToken);
 
-// Google Sheets config
-const auth = new GoogleAuth({
-  keyFile: process.env.GOOGLE_APPLICATION_CREDENTIALS,
-  scopes: ['https://www.googleapis.com/auth/spreadsheets']
-});
-const sheets = google.sheets({ version: 'v4', auth });
-const SHEET_ID = process.env.GOOGLE_SHEET_ID;
+// Supabase config
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_KEY;
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Location mapping
 const LOCATIONS = {
@@ -77,7 +73,7 @@ function parseMessage(body) {
     result.date = dateMatch[1];
   }
 
-  // Meal type patterns - case insensitive, handles variations
+  // Meal type patterns
   const mealPatterns = [
     { keywords: ['breakfast', 'b"fast', 'bfast'], name: 'Breakfast' },
     { keywords: ['lunch'], name: 'Lunch' },
@@ -92,27 +88,18 @@ function parseMessage(body) {
 
   // Parse each meal type
   for (const mealType of mealPatterns) {
-    const pattern = new RegExp(
-      mealType.keywords.map(k => k.replace(/"/g, '"?')).join('|') +
-      `(?:.*?)(?:order\\s*pax|order)\\s*[:\\-.]?\\s*(\\d+)`,
-      'gi'
+    const orderMatch = body.match(
+      new RegExp(mealType.keywords.join('|') + `(?:.*?)(?:order\\s*pax|order)\\s*[:\\-.]?\\s*(\\d+)`, 'i')
     );
-
-    const orderMatch = body.match(pattern);
     if (orderMatch) {
-      const orderNum = body.match(
-        new RegExp(mealType.keywords.join('|') + `(?:.*?)(?:order\\s*pax|order)\\s*[:\\-.]?\\s*(\\d+)`, 'i')
+      const saleMatch = body.match(
+        new RegExp(mealType.keywords.join('|') + `(?:.*?)sale\\s*[:\\-.]?\\s*(\\d+)`, 'i')
       );
-      if (orderNum) {
-        const saleMatch = body.match(
-          new RegExp(mealType.keywords.join('|') + `(?:.*?)sale\\s*[:\\-.]?\\s*(\\d+)`, 'i')
-        );
 
-        result.meals[mealType.name] = {
-          order_pax: parseInt(orderNum[1]) || 0,
-          sale: parseInt(saleMatch ? saleMatch[1] : orderNum[1]) || 0
-        };
-      }
+      result.meals[mealType.name] = {
+        order_pax: parseInt(orderMatch[1]) || 0,
+        sale: parseInt(saleMatch ? saleMatch[1] : orderMatch[1]) || 0
+      };
     }
   }
 
@@ -123,75 +110,37 @@ function parseMessage(body) {
   return result;
 }
 
-// Update Google Sheet
-async function updateSheet(data) {
+// Insert into Supabase
+async function insertOrder(data) {
   try {
     if (!LOCATIONS[data.site_code]) {
       throw new Error(`Invalid site code: ${data.site_code}`);
     }
 
     const clientName = LOCATIONS[data.site_code];
-    const timestamp = new Date().toISOString();
 
-    // Prepare row with all meal types
-    const mealOrder = [
-      data.date || '',
-      data.site_code,
-      clientName,
-      data.meals['Breakfast']?.order_pax || '',
-      data.meals['Breakfast']?.sale || '',
-      data.meals['Lunch']?.order_pax || '',
-      data.meals['Lunch']?.sale || '',
-      data.meals['Dinner']?.order_pax || '',
-      data.meals['Dinner']?.sale || '',
-      data.meals['Snacks']?.order_pax || '',
-      data.meals['Snacks']?.sale || '',
-      data.meals['Middle Night']?.order_pax || '',
-      data.meals['Middle Night']?.sale || '',
-      data.meals['Eggs']?.order_pax || '',
-      data.meals['Eggs']?.sale || '',
-      data.meals['Evening Snacks']?.order_pax || '',
-      data.meals['Evening Snacks']?.sale || '',
-      data.meals['Staff Lunch']?.order_pax || '',
-      data.meals['Staff Lunch']?.sale || '',
-      data.meals['Tea/Coffee']?.order_pax || '',
-      data.meals['Tea/Coffee']?.sale || '',
-      timestamp,
-      'Success'
-    ];
+    const { error } = await supabase.from('orders').insert([
+      {
+        date: data.date,
+        site_code: data.site_code,
+        client_name: clientName,
+        breakfast_order: data.meals['Breakfast']?.order_pax || null,
+        breakfast_sale: data.meals['Breakfast']?.sale || null,
+        lunch_order: data.meals['Lunch']?.order_pax || null,
+        lunch_sale: data.meals['Lunch']?.sale || null,
+        dinner_order: data.meals['Dinner']?.order_pax || null,
+        dinner_sale: data.meals['Dinner']?.sale || null,
+        snacks_order: data.meals['Snacks']?.order_pax || null,
+        snacks_sale: data.meals['Snacks']?.sale || null,
+        status: 'success'
+      }
+    ]);
 
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: SHEET_ID,
-      range: 'Daily Data!A:Z',
-      valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [mealOrder] }
-    });
-
+    if (error) throw error;
     return { success: true };
   } catch (error) {
-    console.error('Sheet update error:', error);
+    console.error('Insert error:', error);
     throw error;
-  }
-}
-
-// Log error
-async function logError(error, phoneNumber, messageBody) {
-  try {
-    const errorRow = [
-      new Date().toISOString(),
-      phoneNumber,
-      error,
-      messageBody.substring(0, 100)
-    ];
-
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: SHEET_ID,
-      range: 'Errors!A:D',
-      valueInputOption: 'USER_ENTERED',
-      requestBody: { values: [errorRow] }
-    });
-  } catch (err) {
-    console.error('Error logging failed:', err);
   }
 }
 
@@ -209,13 +158,12 @@ app.post('/webhook/whatsapp', async (req, res) => {
     // Check for errors
     if (parsed.error) {
       console.log(`Parse error: ${parsed.error}`);
-      await logError(parsed.error, phoneNumber, messageBody);
       return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
     }
 
-    // Update sheet
-    await updateSheet(parsed);
-    console.log(`✓ Updated: ${parsed.site_code} - ${parsed.date}`);
+    // Insert into Supabase
+    await insertOrder(parsed);
+    console.log(`✓ Inserted: ${parsed.site_code} - ${parsed.date}`);
 
     res.status(200).send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
   } catch (error) {
@@ -229,9 +177,22 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`✓ Mint The Kitchen - Server running on port ${PORT}`);
-  console.log(`✓ Webhook: POST /webhook/whatsapp`);
-  console.log(`✓ API: GET /api/orders`);
+// GET orders (for dashboard)
+app.get('/api/orders', async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    console.error('API error:', error);
+    res.status(500).json({ error: error.message });
+  }
 });
+
+// Export for Vercel
+module.exports = app;
