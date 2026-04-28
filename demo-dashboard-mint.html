@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mint The Kitchen - Orders</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            background: #FAFAFA;
+            color: #1D1D1D;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+
+        .header {
+            margin-bottom: 50px;
+            padding: 0;
+        }
+
+        .header-title {
+            font-size: 32px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            margin-bottom: 8px;
+        }
+
+        .header-subtitle {
+            font-size: 15px;
+            color: #666;
+            font-weight: 400;
+        }
+
+        .connection-status {
+            margin-top: 20px;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: fit-content;
+        }
+
+        .connection-status.connected {
+            background: #F0F9F7;
+            color: #1B7F78;
+        }
+
+        .connection-status.error {
+            background: #FEF2F2;
+            color: #9B3636;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .status-dot.online {
+            background: #34C759;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 40px;
+        }
+
+        @media (max-width: 1200px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 600px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .stat-card {
+            background: white;
+            border: 1px solid #E5E5E5;
+            border-radius: 8px;
+            padding: 20px;
+            transition: border-color 0.2s;
+        }
+
+        .stat-card:hover {
+            border-color: #D0D0D0;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: #666;
+            font-weight: 500;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            margin-bottom: 4px;
+        }
+
+        .stat-unit {
+            font-size: 13px;
+            color: #999;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+
+        @media (max-width: 1100px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            border: 1px solid #E5E5E5;
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card-header {
+            padding: 20px;
+            border-bottom: 1px solid #E5E5E5;
+            background: #FAFAFA;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+        }
+
+        .card-body {
+            padding: 20px;
+            flex: 1;
+            overflow-y: auto;
+            max-height: 600px;
+        }
+
+        .message-item {
+            padding: 16px;
+            margin-bottom: 12px;
+            border: 1px solid #E5E5E5;
+            border-radius: 6px;
+            transition: all 0.2s;
+            animation: slideIn 0.3s ease;
+        }
+
+        .message-item:hover {
+            border-color: #D0D0D0;
+            background: #FAFAFA;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-time {
+            font-size: 12px;
+            color: #999;
+            margin-bottom: 8px;
+        }
+
+        .message-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .site-code {
+            font-weight: 600;
+            font-size: 14px;
+            background: #F5F5F5;
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-family: 'Menlo', 'Monaco', monospace;
+        }
+
+        .message-date {
+            font-size: 13px;
+            color: #666;
+        }
+
+        .message-status {
+            margin-left: auto;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 4px 10px;
+            border-radius: 4px;
+            background: #F0F9F7;
+            color: #1B7F78;
+        }
+
+        .meal-details {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #E5E5E5;
+            font-size: 13px;
+        }
+
+        .meal-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            color: #333;
+        }
+
+        .meal-name {
+            font-weight: 500;
+        }
+
+        .meal-count {
+            color: #1B7F78;
+            font-weight: 600;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 50px 20px;
+            color: #999;
+        }
+
+        .empty-icon {
+            font-size: 36px;
+            margin-bottom: 12px;
+            opacity: 0.5;
+        }
+
+        .empty-text {
+            font-size: 15px;
+            margin-bottom: 4px;
+        }
+
+        .empty-hint {
+            font-size: 13px;
+            color: #999;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        thead tr {
+            border-bottom: 1px solid #E5E5E5;
+        }
+
+        th {
+            padding: 12px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: #666;
+            background: #FAFAFA;
+        }
+
+        td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #E5E5E5;
+            font-size: 13px;
+        }
+
+        tbody tr:hover {
+            background: #FAFAFA;
+        }
+
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .table-empty {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+            font-size: 13px;
+        }
+
+        .footer {
+            border-top: 1px solid #E5E5E5;
+            padding-top: 30px;
+            text-align: center;
+            color: #666;
+            font-size: 13px;
+        }
+
+        .footer-highlight {
+            background: white;
+            border: 1px solid #E5E5E5;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 20px;
+            color: #333;
+        }
+
+        .footer-highlight p {
+            margin-bottom: 8px;
+        }
+
+        .footer-highlight strong {
+            font-weight: 600;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #D0D0D0;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #B0B0B0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="header-title">Mint The Kitchen</div>
+            <div class="header-subtitle">Real-time Order Tracking Dashboard</div>
+            <div id="connectionStatus" class="connection-status error">
+                <span class="status-dot"></span>
+                <span id="connectionText">Connecting...</span>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Orders Today</div>
+                <div class="stat-value" id="totalOrders">0</div>
+                <div class="stat-unit">tracked</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Success Rate</div>
+                <div class="stat-value" id="successRate">0%</div>
+                <div class="stat-unit">captured</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Active Sites</div>
+                <div class="stat-value" id="totalLocations">0</div>
+                <div class="stat-unit">of 29</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Last Update</div>
+                <div class="stat-value" id="lastUpdate" style="font-size: 20px;">--:--</div>
+                <div class="stat-unit">ago</div>
+            </div>
+        </div>
+
+        <div class="content">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Messages</div>
+                </div>
+                <div class="card-body" id="messagesList">
+                    <div class="empty-state">
+                        <div class="empty-icon">📬</div>
+                        <div class="empty-text">No messages yet</div>
+                        <div class="empty-hint">Waiting for first order</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Summary</div>
+                </div>
+                <div class="card-body">
+                    <table id="summaryTable">
+                        <thead>
+                            <tr>
+                                <th>Site</th>
+                                <th>Total Meals</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summaryTableBody">
+                            <tr>
+                                <td colspan="3" class="table-empty">No data yet</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>✓ Automated order tracking • ✓ Real-time updates • ✓ Zero manual entry</p>
+            <div class="footer-highlight">
+                <p>Test the system: Send a message to <strong>+1 415 523 8886</strong></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://xmoqohyjgwjrdiuyckrs.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhtb3FvaHlqZ3dqcmRpdXlja3JzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczNjM1MjgsImV4cCI6MjA5MjkzOTUyOH0.gTged94eZd-JKngAOvkQ1MdfARs08ZDDBDJokgedtNM';
+
+        const { createClient } = window.supabase;
+        const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let orders = [];
+
+        async function checkConnection() {
+            try {
+                const { data, error } = await supabase
+                    .from('orders')
+                    .select('count', { count: 'exact' });
+
+                if (error) throw error;
+
+                updateConnectionStatus(true);
+                loadOrders();
+                subscribeToChanges();
+            } catch (error) {
+                console.error('Connection error:', error);
+                updateConnectionStatus(false);
+                setTimeout(checkConnection, 3000);
+            }
+        }
+
+        function updateConnectionStatus(connected) {
+            const status = document.getElementById('connectionStatus');
+            const text = document.getElementById('connectionText');
+            const dot = status.querySelector('.status-dot');
+
+            if (connected) {
+                status.classList.remove('error');
+                status.classList.add('connected');
+                dot.classList.add('online');
+                text.textContent = 'Connected';
+            } else {
+                status.classList.remove('connected');
+                status.classList.add('error');
+                dot.classList.remove('online');
+                text.textContent = 'Reconnecting...';
+            }
+        }
+
+        async function loadOrders() {
+            try {
+                const { data, error } = await supabase
+                    .from('orders')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .limit(100);
+
+                if (error) throw error;
+
+                orders = data || [];
+                renderMessages();
+                updateStats();
+            } catch (error) {
+                console.error('Load error:', error);
+            }
+        }
+
+        function subscribeToChanges() {
+            supabase
+                .channel('orders')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
+                    orders.unshift(payload.new);
+                    renderMessages();
+                    updateStats();
+                })
+                .subscribe();
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('messagesList');
+
+            if (orders.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">📬</div>
+                        <div class="empty-text">No messages yet</div>
+                        <div class="empty-hint">Waiting for first order</div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = orders.slice(0, 50).map(order => {
+                const time = new Date(order.created_at).toLocaleTimeString();
+                const meals = [
+                    ['breakfast', 'Breakfast'],
+                    ['lunch', 'Lunch'],
+                    ['dinner', 'Dinner'],
+                    ['snacks', 'Snacks']
+                ]
+                    .filter(([key]) => order[key + '_sale'])
+                    .map(([key, label]) => `<div class="meal-row">
+                        <span class="meal-name">${label}</span>
+                        <span class="meal-count">${order[key + '_sale']}</span>
+                    </div>`).join('');
+
+                return `
+                    <div class="message-item">
+                        <div class="message-time">${time}</div>
+                        <div class="message-header">
+                            <span class="site-code">${order.site_code}</span>
+                            <span class="message-date">${order.date || '—'}</span>
+                            <span class="message-status">${order.status === 'Success' ? '✓ Recorded' : '✗ Error'}</span>
+                        </div>
+                        ${meals ? `<div class="meal-details">${meals}</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateStats() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayOrders = orders.filter(o => o.date === today.replace(/-/g, '/'));
+            const successful = todayOrders.filter(o => o.status === 'Success').length;
+            const successRate = todayOrders.length > 0 ? Math.round((successful / todayOrders.length) * 100) : 0;
+            const locations = new Set(orders.map(o => o.site_code)).size;
+
+            document.getElementById('totalOrders').textContent = todayOrders.length;
+            document.getElementById('successRate').textContent = successRate + '%';
+            document.getElementById('totalLocations').textContent = locations;
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+
+            const tbody = document.getElementById('summaryTableBody');
+            const summaryByLocation = {};
+
+            todayOrders.forEach(order => {
+                if (!summaryByLocation[order.site_code]) {
+                    summaryByLocation[order.site_code] = 0;
+                }
+                summaryByLocation[order.site_code] +=
+                    (order.breakfast_sale || 0) +
+                    (order.lunch_sale || 0) +
+                    (order.dinner_sale || 0) +
+                    (order.snacks_sale || 0);
+            });
+
+            const rows = Object.entries(summaryByLocation)
+                .sort((a, b) => b[1] - a[1])
+                .map(([site, total]) => `
+                    <tr>
+                        <td><strong>${site}</strong></td>
+                        <td>${total}</td>
+                        <td>✓</td>
+                    </tr>
+                `).join('');
+
+            tbody.innerHTML = rows || `<tr><td colspan="3" class="table-empty">No data yet</td></tr>`;
+        }
+
+        checkConnection();
+    </script>
+</body>
+</html>

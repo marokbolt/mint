@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wint Wealth - Live Order Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            font-size: 1.1em;
+            opacity: 0.9;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .stat-card .number {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #667eea;
+            margin: 10px 0;
+        }
+
+        .stat-card .label {
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1000px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .card-header {
+            background: #667eea;
+            color: white;
+            padding: 20px;
+            font-size: 1.3em;
+            font-weight: bold;
+        }
+
+        .card-body {
+            padding: 20px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        .message-item {
+            padding: 15px;
+            margin-bottom: 10px;
+            border-left: 4px solid #667eea;
+            background: #f8f9fa;
+            border-radius: 5px;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-item.success {
+            border-left-color: #10b981;
+        }
+
+        .message-item.error {
+            border-left-color: #ef4444;
+            background: #fef2f2;
+        }
+
+        .timestamp {
+            font-size: 0.85em;
+            color: #999;
+            margin-bottom: 5px;
+        }
+
+        .site-code {
+            font-weight: bold;
+            color: #667eea;
+            margin-right: 10px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 3px;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+
+        .status.success {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .status.error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .status.loading {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .meal-details {
+            margin-top: 8px;
+            font-size: 0.9em;
+            color: #555;
+            padding-top: 8px;
+            border-top: 1px solid #ddd;
+        }
+
+        .meal-item {
+            margin: 5px 0;
+            padding-left: 20px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #999;
+        }
+
+        .empty-state .icon {
+            font-size: 3em;
+            margin-bottom: 10px;
+        }
+
+        .table-container {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9em;
+        }
+
+        th {
+            background: #f3f4f6;
+            padding: 10px;
+            text-align: left;
+            border-bottom: 2px solid #e5e7eb;
+            font-weight: bold;
+            color: #374151;
+        }
+
+        td {
+            padding: 10px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        tr:hover {
+            background: #f9fafb;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        .status-indicator.online {
+            background: #10b981;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .footer {
+            text-align: center;
+            color: white;
+            padding: 20px;
+            font-size: 0.9em;
+        }
+
+        .connection-status {
+            background: white;
+            padding: 10px 20px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .connection-status.connected {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        .connection-status.error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🍽️ Wint Wealth Live Orders</h1>
+            <p>Real-time order tracking dashboard</p>
+        </div>
+
+        <div id="connectionStatus" class="connection-status error">
+            <span class="status-indicator"></span>
+            <span id="connectionText">Connecting to Supabase...</span>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="label">Orders Today</div>
+                <div class="number" id="totalOrders">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Success Rate</div>
+                <div class="number" id="successRate">0%</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Locations</div>
+                <div class="number" id="totalLocations">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Last Update</div>
+                <div class="number" id="lastUpdate" style="font-size: 1em;">--:--</div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="card">
+                <div class="card-header">📨 Live Messages</div>
+                <div class="card-body" id="messagesList">
+                    <div class="empty-state">
+                        <div class="icon">⏳</div>
+                        <div>Waiting for orders...</div>
+                        <small>Site managers' messages will appear here in real-time</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">📊 Today's Summary</div>
+                <div class="card-body">
+                    <div class="table-container">
+                        <table id="summaryTable">
+                            <thead>
+                                <tr>
+                                    <th>Site</th>
+                                    <th>Breakfast</th>
+                                    <th>Lunch</th>
+                                    <th>Dinner</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summaryTableBody">
+                                <tr>
+                                    <td colspan="4" style="text-align: center; color: #999;">
+                                        No orders yet
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>✓ System is live and listening for WhatsApp messages</p>
+            <p style="font-size: 0.8em; margin-top: 10px; opacity: 0.8;">
+                Send a test message to <strong>+1 415 523 8886</strong> to see it appear here instantly
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Supabase
+        const SUPABASE_URL = 'https://xmoqohyjgwjrdiuyckrs.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhtb3FvaHlqZ3dqcmRpdXlja3JzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzczNjM1MjgsImV4cCI6MjA5MjkzOTUyOH0.gTged94eZd-JKngAOvkQ1MdfARs08ZDDBDJokgedtNM';
+
+        const { createClient } = window.supabase;
+        const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let orders = [];
+
+        // Check connection
+        async function checkConnection() {
+            try {
+                const { data, error } = await supabase
+                    .from('orders')
+                    .select('count', { count: 'exact' });
+
+                if (error) throw error;
+
+                updateConnectionStatus(true);
+                loadOrders();
+                subscribeToChanges();
+            } catch (error) {
+                console.error('Connection error:', error);
+                updateConnectionStatus(false);
+                setTimeout(checkConnection, 3000); // Retry after 3s
+            }
+        }
+
+        function updateConnectionStatus(connected) {
+            const status = document.getElementById('connectionStatus');
+            const text = document.getElementById('connectionText');
+            const indicator = status.querySelector('.status-indicator');
+
+            if (connected) {
+                status.classList.remove('error');
+                status.classList.add('connected');
+                indicator.classList.add('online');
+                text.textContent = '✓ Connected to Supabase';
+            } else {
+                status.classList.remove('connected');
+                status.classList.add('error');
+                indicator.classList.remove('online');
+                text.textContent = '✗ Connection lost, retrying...';
+            }
+        }
+
+        async function loadOrders() {
+            try {
+                const { data, error } = await supabase
+                    .from('orders')
+                    .select('*')
+                    .order('created_at', { ascending: false })
+                    .limit(100);
+
+                if (error) throw error;
+
+                orders = data || [];
+                renderMessages();
+                updateStats();
+            } catch (error) {
+                console.error('Load error:', error);
+            }
+        }
+
+        function subscribeToChanges() {
+            supabase
+                .channel('orders')
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, (payload) => {
+                    orders.unshift(payload.new);
+                    renderMessages();
+                    updateStats();
+                })
+                .subscribe();
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('messagesList');
+
+            if (orders.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="icon">⏳</div>
+                        <div>Waiting for orders...</div>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = orders.map(order => `
+                <div class="message-item ${order.status === 'Success' ? 'success' : 'error'}">
+                    <div class="timestamp">${new Date(order.created_at).toLocaleTimeString()}</div>
+                    <div>
+                        <span class="site-code">${order.site_code}</span>
+                        <span style="color: #666;">${order.date || 'No date'}</span>
+                        <span class="status ${order.status === 'Success' ? 'success' : 'error'}">
+                            ${order.status === 'Success' ? '✓ SUCCESS' : '✗ ERROR'}
+                        </span>
+                    </div>
+                    ${order.status === 'Success' ? `
+                        <div class="meal-details">
+                            ${[
+                                ['breakfast', 'Breakfast'],
+                                ['lunch', 'Lunch'],
+                                ['dinner', 'Dinner'],
+                                ['snacks', 'Snacks']
+                            ].map(([key, label]) => {
+                                const orderKey = key + '_order';
+                                const saleKey = key + '_sale';
+                                if (order[orderKey] || order[saleKey]) {
+                                    return `<div class="meal-item">
+                                        <strong>${label}:</strong> ${order[orderKey] || 0} order → ${order[saleKey] || 0} sale
+                                    </div>`;
+                                }
+                                return '';
+                            }).join('')}
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
+        }
+
+        function updateStats() {
+            const today = new Date().toISOString().split('T')[0];
+            const todayOrders = orders.filter(o => o.date === today.replace(/-/g, '/'));
+            const successful = todayOrders.filter(o => o.status === 'Success').length;
+            const successRate = todayOrders.length > 0 ? Math.round((successful / todayOrders.length) * 100) : 0;
+            const locations = new Set(orders.map(o => o.site_code)).size;
+
+            document.getElementById('totalOrders').textContent = todayOrders.length;
+            document.getElementById('successRate').textContent = successRate + '%';
+            document.getElementById('totalLocations').textContent = locations;
+            document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+
+            // Update summary table
+            const tbody = document.getElementById('summaryTableBody');
+            const summaryByLocation = {};
+
+            todayOrders.forEach(order => {
+                if (!summaryByLocation[order.site_code]) {
+                    summaryByLocation[order.site_code] = {
+                        breakfast: 0,
+                        lunch: 0,
+                        dinner: 0
+                    };
+                }
+                summaryByLocation[order.site_code].breakfast = order.breakfast_sale || 0;
+                summaryByLocation[order.site_code].lunch = order.lunch_sale || 0;
+                summaryByLocation[order.site_code].dinner = order.dinner_sale || 0;
+            });
+
+            const rows = Object.entries(summaryByLocation)
+                .map(([site, data]) => `
+                    <tr>
+                        <td><strong>${site}</strong></td>
+                        <td>${data.breakfast}</td>
+                        <td>${data.lunch}</td>
+                        <td>${data.dinner}</td>
+                    </tr>
+                `).join('');
+
+            tbody.innerHTML = rows || `<tr><td colspan="4" style="text-align: center; color: #999;">No orders yet</td></tr>`;
+        }
+
+        // Initialize
+        checkConnection();
+    </script>
+</body>
+</html>
